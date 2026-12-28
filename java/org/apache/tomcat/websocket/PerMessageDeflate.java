@@ -380,14 +380,15 @@ public class PerMessageDeflate implements Transformation {
                     boolean fin = uncompressedPart.isFin();
                     boolean full = compressedPayload.limit() == compressedPayload.capacity();
                     boolean needsInput = deflater.needsInput();
-                    long blockingWriteTimeoutExpiry = uncompressedPart.getBlockingWriteTimeoutExpiry();
+                    boolean blocking = uncompressedPart.isBlocking();
+                    long writeTimeoutExpiry = uncompressedPart.getWriteTimeoutExpiry();
 
                     if (fin && !full && needsInput) {
                         // End of compressed message. Drop EOM bytes and output.
                         compressedPayload.limit(compressedPayload.limit() - EOM_BYTES.length);
                         compressedPart = new MessagePart(true, getRsv(uncompressedPart),
                                 opCode, compressedPayload, uncompressedIntermediateHandler,
-                                uncompressedIntermediateHandler, blockingWriteTimeoutExpiry);
+                                uncompressedIntermediateHandler, blocking, writeTimeoutExpiry);
                         deflateRequired = false;
                         startNewMessage();
                     } else if (full && !needsInput) {
@@ -395,13 +396,13 @@ public class PerMessageDeflate implements Transformation {
                         // Output and start new compressed part.
                         compressedPart = new MessagePart(false, getRsv(uncompressedPart),
                                 opCode, compressedPayload, uncompressedIntermediateHandler,
-                                uncompressedIntermediateHandler, blockingWriteTimeoutExpiry);
+                                uncompressedIntermediateHandler, blocking, writeTimeoutExpiry);
                     } else if (!fin && full && needsInput) {
                         // Write buffer full and input message not fully read.
                         // Output and get more data.
                         compressedPart = new MessagePart(false, getRsv(uncompressedPart),
                                 opCode, compressedPayload, uncompressedIntermediateHandler,
-                                uncompressedIntermediateHandler, blockingWriteTimeoutExpiry);
+                                uncompressedIntermediateHandler, blocking, writeTimeoutExpiry);
                         deflateRequired = false;
                     } else if (fin && full && needsInput) {
                         // Write buffer full. Input fully read. Deflater may be
@@ -423,7 +424,7 @@ public class PerMessageDeflate implements Transformation {
                             compressedPart = new MessagePart(true,
                                     getRsv(uncompressedPart), opCode, compressedPayload,
                                     uncompressedIntermediateHandler, uncompressedIntermediateHandler,
-                                    blockingWriteTimeoutExpiry);
+                                    blocking, writeTimeoutExpiry);
                             deflateRequired = false;
                             startNewMessage();
                         } else {
@@ -433,7 +434,7 @@ public class PerMessageDeflate implements Transformation {
                             compressedPart = new MessagePart(false,
                                     getRsv(uncompressedPart), opCode, compressedPayload,
                                     uncompressedIntermediateHandler, uncompressedIntermediateHandler,
-                                    blockingWriteTimeoutExpiry);
+                                    blocking, writeTimeoutExpiry);
                         }
                     } else {
                         throw new IllegalStateException(sm.getString("perMessageDeflate.invalidState"));

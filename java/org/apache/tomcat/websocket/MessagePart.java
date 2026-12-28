@@ -27,18 +27,20 @@ class MessagePart {
     private final ByteBuffer payload;
     private final SendHandler intermediateHandler;
     private volatile SendHandler endHandler;
-    private final long blockingWriteTimeoutExpiry;
+    private final boolean blocking;
+    private final long writeTimeoutExpiry;
 
     public MessagePart( boolean fin, int rsv, byte opCode, ByteBuffer payload,
             SendHandler intermediateHandler, SendHandler endHandler,
-            long blockingWriteTimeoutExpiry) {
+            boolean blocking, long writeTimeoutExpiry) {
         this.fin = fin;
         this.rsv = rsv;
         this.opCode = opCode;
         this.payload = payload;
         this.intermediateHandler = intermediateHandler;
         this.endHandler = endHandler;
-        this.blockingWriteTimeoutExpiry = blockingWriteTimeoutExpiry;
+        this.blocking = blocking;
+        this.writeTimeoutExpiry = writeTimeoutExpiry;
     }
 
 
@@ -76,7 +78,15 @@ class MessagePart {
     }
 
     public long getBlockingWriteTimeoutExpiry() {
-        return blockingWriteTimeoutExpiry;
+        return blocking ? writeTimeoutExpiry : -1;
+    }
+
+    public boolean isBlocking() {
+        return blocking;
+    }
+
+    public long getWriteTimeoutExpiry() {
+        return writeTimeoutExpiry;
     }
 }
 

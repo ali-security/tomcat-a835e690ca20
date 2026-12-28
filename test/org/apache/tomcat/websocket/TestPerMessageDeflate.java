@@ -26,6 +26,7 @@ import java.util.List;
 import javax.websocket.Extension;
 import javax.websocket.Extension.Parameter;
 
+import org.junit.Assert;
 import org.junit.Test;
 
 public class TestPerMessageDeflate {
@@ -45,18 +46,68 @@ public class TestPerMessageDeflate {
         perMessageDeflate.setNext(new TesterTransformation());
 
         ByteBuffer bb1 = ByteBuffer.wrap("A".getBytes(StandardCharsets.UTF_8));
-        MessagePart mp1 = new MessagePart(true, 0, Constants.OPCODE_TEXT, bb1, null, null, -1);
+        MessagePart mp1 =
+                new MessagePart(true, 0, Constants.OPCODE_TEXT, bb1, null, null, false, Long.MAX_VALUE);
 
         List<MessagePart> uncompressedParts1 = new ArrayList<>();
         uncompressedParts1.add(mp1);
         perMessageDeflate.sendMessagePart(uncompressedParts1);
 
         ByteBuffer bb2 = ByteBuffer.wrap("".getBytes(StandardCharsets.UTF_8));
-        MessagePart mp2 = new MessagePart(true, 0, Constants.OPCODE_TEXT, bb2, null, null, -1);
+        MessagePart mp2 =
+                new MessagePart(true, 0, Constants.OPCODE_TEXT, bb2, null, null, false, Long.MAX_VALUE);
 
         List<MessagePart> uncompressedParts2 = new ArrayList<>();
         uncompressedParts2.add(mp2);
         perMessageDeflate.sendMessagePart(uncompressedParts2);
+    }
+
+
+    /*
+     * The write timeout applies to the complete message so the compressed
+     * message parts must retain the blocking flag and the write timeout expiry
+     * of the uncompressed message part.
+     */
+    @Test
+    public void testMessagePartWriteTimeoutExpiry() throws IOException {
+
+        // Set up the extension using defaults
+        List<Parameter> parameters = Collections.emptyList();
+        List<List<Parameter>> preferences = new ArrayList<>();
+        preferences.add(parameters);
+
+        // Set up the compression and sending of the message.
+        PerMessageDeflate perMessageDeflateTx = PerMessageDeflate.negotiate(preferences, true);
+        perMessageDeflateTx.setNext(new TesterTransformation());
+
+        byte[] data = new byte[8192];
+
+        ByteBuffer bb = ByteBuffer.wrap(data);
+        long writeTimeoutExpiry = System.currentTimeMillis() + 10000;
+        MessagePart mp =
+                new MessagePart(true, 0, Constants.OPCODE_BINARY, bb, null, null, true, writeTimeoutExpiry);
+
+        List<MessagePart> uncompressedParts = new ArrayList<>();
+        uncompressedParts.add(mp);
+        List<MessagePart> compressedParts = perMessageDeflateTx.sendMessagePart(uncompressedParts);
+
+        MessagePart compressedPart = compressedParts.get(0);
+        Assert.assertTrue(compressedPart.isBlocking());
+        Assert.assertEquals(writeTimeoutExpiry, compressedPart.getWriteTimeoutExpiry());
+
+        // Non-blocking writes must also retain the expiry
+        ByteBuffer bb2 = ByteBuffer.wrap(data);
+        long writeTimeoutExpiry2 = System.currentTimeMillis() + 20000;
+        MessagePart mp2 =
+                new MessagePart(true, 0, Constants.OPCODE_BINARY, bb2, null, null, false, writeTimeoutExpiry2);
+
+        List<MessagePart> uncompressedParts2 = new ArrayList<>();
+        uncompressedParts2.add(mp2);
+        List<MessagePart> compressedParts2 = perMessageDeflateTx.sendMessagePart(uncompressedParts2);
+
+        MessagePart compressedPart2 = compressedParts2.get(0);
+        Assert.assertFalse(compressedPart2.isBlocking());
+        Assert.assertEquals(writeTimeoutExpiry2, compressedPart2.getWriteTimeoutExpiry());
     }
 
 
